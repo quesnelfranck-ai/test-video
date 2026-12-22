@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La ruelle sous la pluie</title>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#050505; }
+  canvas { display:block; }
+  #panel {
+    position:fixed; bottom:20px; left:0; right:0;
+    display:flex; justify-content:center; z-index:5;
+    font-family:Arial,sans-serif;
+  }
+  button {
+    background:#171717; color:#eee; border:1px solid #888;
+    border-radius:24px; padding:13px 22px; font-size:14px;
+  }
+  #message {
+    position:fixed; top:15px; left:0; right:0; text-align:center;
+    color:#ddd; font:12px Arial; letter-spacing:3px;
+    text-shadow:0 2px 5px #000; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+<div id="message">UNE NUIT EN ANGLETERRE · 1920</div>
+<div id="panel"><button id="record">ENREGISTRER 10 SECONDES</button></div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x090b0d);
+scene.fog = new THREE.FogExp2(0x101316, 0.035);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 5.2, 12.5);
+camera.lookAt(0, 1.4, -3);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9ca9b4, 0x171311, 1.0));
+
+const moon = new THREE.DirectionalLight(0xb7c4d0, 1.1);
+moon.position.set(-5, 9, 5);
+scene.add(moon);
+
+const materials = {
+  stone: new THREE.MeshStandardMaterial({color:0x343638, roughness:1}),
+  wall: new THREE.MeshStandardMaterial({color:0x292827, roughness:1}),
+  roof: new THREE.MeshStandardMaterial({color:0x17191b, roughness:1}),
+  wood: new THREE.MeshStandardMaterial({color:0x211b18, roughness:0.9}),
+  glass: new THREE.MeshStandardMaterial({color:0xffc77c, emissive:0xff8a32, emissiveIntensity:1.6}),
+  black: new THREE.MeshStandardMaterial({color:0x101112, roughness:0.85})
+};
+
+function box(w,h,d,mat,x,y,z, parent=scene) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  mesh.position.set(x,y,z);
+  parent.add(mesh);
+  return mesh;
+}
+
+// Sol humide
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(13,48),
+  new THREE.MeshStandardMaterial({color:0x25282a, roughness:0.28, metalness:0.18})
+);
+ground.rotation.x = -Math.PI/2;
+ground.position.set(0,-0.08,-10);
+scene.add(ground);
+
+// Pavés
+const stoneGeo = new THREE.BoxGeometry(0.65,0.07,0.42);
+for(let z=-30; z<8; z+=0.48) {
+  for(let x=-5.8; x<5.8; x+=0.72) {
+    const m = new THREE.Mesh(stoneGeo, new THREE.MeshStandardMaterial({
+      color:new THREE.Color().setHSL(0.58,0.035,0.13+Math.random()*0.09),
+      roughness:0.42, metalness:0.12
+    }));
+    m.position.set(x+(Math.random()-.5)*0.12, -0.02, z+(Math.random()-.5)*0.12);
+    scene.add(m);
+  }
+}
+
+// Maisons anciennes des deux côtés
+function house(x,z,flip=1) {
+  const g = new THREE.Group();
+  g.position.set(x,0,z);
+  scene.add(g);
+  const width=3.5, height=4.8, depth=5.8;
+  box(width,height,depth,materials.wall,0,height/2,0,g);
+
+  // Toit à deux pans
+  const roofMat = materials.roof;
+  const roof1 = box(2.05,0.18,6.1,roofMat,-0.85,5.05,0,g);
+  roof1.rotation.z = -0.48;
+  const roof2 = box(2.05,0.18,6.1,roofMat,0.85,5.05,0,g);
+  roof2.rotation.z = 0.48;
+
+  // Façade et fenêtres éclairées
+  for(let level=0; level<2; level++) {
+    for(let i=0;i<2;i++) {
+      const wx = (i-.5)*1.45;
+      box(0.72,1.05,0.09,materials.wood,wx,1.35+level*2.0,depth/2+0.055,g);
+      box(0.52,0.82,0.04,materials.glass,wx,1.35+level*2.0,depth/2+0.11,g);
+      box(0.035,0.9,0.04,materials.wood,wx,1.35+level*2.0,depth/2+0.14,g);
+      box(0.58,0.035,0.04,materials.wood,wx,1.35+level*2.0,depth/2+0.14,g);
+    }
+  }
+  box(0.95,2.1,0.12,materials.wood,0,1.05,depth/2+0.1,g);
+  return g;
+}
+
+for(let z=-25;z<5;z+=6) {
+  house(-5.1,z);
+  house(5.1,z+2);
+}
+
+// Lampadaires
+function lamp(x,z) {
+  const poleMat = new THREE.MeshStandardMaterial({color:0x17191a, metalness:0.7, roughness:0.4});
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.09,4.2,8),poleMat);
+  pole.position.set(x,2.1,z); scene.add(pole);
+  const arm = box(0.65,0.07,0.07,poleMat,x+(x<0?0.25:-0.25),4.05,z);
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22,12,12),
+    new THREE.MeshBasicMaterial({color:0xffc47a})
+  );
+  glow.position.set(x,3.8,z); scene.add(glow);
+  const light = new THREE.PointLight(0xffa653,65,9,2);
+  light.position.set(x,3.7,z); scene.add(light);
+  const hood = new THREE.Mesh(new THREE.ConeGeometry(0.32,0.22,8),poleMat);
+  hood.position.set(x,4.05,z); hood.rotation.x=Math.PI; scene.add(hood);
+}
+lamp(-3.2,-2); lamp(3.2,-12); lamp(-3.2,-23);
+
+// Garçon 3D
+const boy = new THREE.Group();
+scene.add(boy);
+boy.position.set(0,0,1.2);
+
+const coat = new THREE.MeshStandardMaterial({color:0x282b2d,roughness:1});
+const trousers = new THREE.MeshStandardMaterial({color:0x17191b,roughness:1});
+const skin = new THREE.MeshStandardMaterial({color:0x9a765d,roughness:1});
+const hair = new THREE.MeshStandardMaterial({color:0x211b18,roughness:1});
+
+function sphere(parent,mat,x,y,z,sx,sy,sz) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1,16,12),mat);
+  m.position.set(x,y,z); m.scale.set(sx,sy,sz); parent.add(m); return m;
+}
+function limb(parent,mat,x,y,z,r,len) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x,y,z); parent.add(pivot);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r*0.8,r,len,10),mat);
+  mesh.position.y=-len/2; pivot.add(mesh);
+  return pivot;
+}
+
+sphere(boy,coat,0,1.35,0,0.42,0.62,0.25);
+sphere(boy,skin,0,2.18,0,0.25,0.29,0.24);
+sphere(boy,hair,0,2.38,-0.025,0.27,0.18,0.25);
+sphere(boy,hair,-0.18,2.22,0.02,0.08,0.18,0.22);
+sphere(boy,hair,0.18,2.22,0.02,0.08,0.18,0.22);
+
+// Écharpe
+const scarf = box(0.48,0.12,0.3, new THREE.MeshStandardMaterial({color:0x77736c}),0,1.87,0,boy);
+scarf.rotation.z=-0.08;
+
+// Bras et jambes articulés
+const leftArm = limb(boy,coat,-0.39,1.72,0,0.13,0.72);
+const rightArm = limb(boy,coat,0.39,1.72,0,0.13,0.72);
+const leftLeg = limb(boy,trousers,-0.19,0.82,0,0.14,0.78);
+const rightLeg = limb(boy,trousers,0.19,0.82,0,0.14,0.78);
+
+// Chaussures
+sphere(leftLeg,trousers,0,-0.72,0.12,0.17,0.09,0.27);
+sphere(rightLeg,trousers,0,-0.72,0.12,0.17,0.09,0.27);
+
+// Ballon de football ancien
+const ballMat = new THREE.MeshStandardMaterial({color:0x70472c,roughness:0.82});
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.31,24,18),ballMat);
+ball.position.set(0,1.48,0.38); boy.add(ball);
+const seamMat = new THREE.MeshStandardMaterial({color:0x2a1b13});
+for(let i=0;i<3;i++) {
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.315,0.009,5,40),seamMat);
+  seam.position.copy(ball.position);
+  seam.rotation.set(i*0.9,i*1.1,i*0.6);
+  boy.add(seam);
+}
+leftArm.rotation.z=-0.45;
+rightArm.rotation.z=0.45;
+
+// Pluie
+const rainCount=2600;
+const rainPositions=new Float32Array(rainCount*3);
+for(let i=0;i<rainCount;i++) {
+  rainPositions[i*3]=(Math.random()-.5)*13;
+  rainPositions[i*3+1]=Math.random()*12;
+  rainPositions[i*3+2]=-Math.random()*38+6;
+}
+const rainGeo=new THREE.BufferGeometry();
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
+const rain=new THREE.Points(rainGeo,new THREE.PointsMaterial({
+  color:0xb8c3cc,size:0.035,transparent:true,opacity:0.55
+}));
+scene.add(rain);
+
+// Flaques brillantes
+for(let i=0;i<18;i++) {
+  const puddle=new THREE.Mesh(
+    new THREE.CircleGeometry(0.25+Math.random()*0.55,20),
+    new THREE.MeshBasicMaterial({color:0x657078,transparent:true,opacity:0.13})
+  );
+  puddle.rotation.x=-Math.PI/2;
+  puddle.position.set((Math.random()-.5)*5,-0.005,-Math.random()*28);
+  puddle.scale.y=0.45; scene.add(puddle);
+}
+
+// Vignettage cinématographique
+const overlay=document.createElement('div');
+overlay.style.cssText='position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 42%,rgba(0,0,0,.62) 100%);';
+document.body.appendChild(overlay);
+
+let start=performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const t=(now-start)/1000;
+
+  // Marche lente vers la caméra
+  boy.position.z=1.2+Math.min(t*0.16,1.5);
+  boy.position.y=Math.abs(Math.sin(t*5))*0.035;
+  leftLeg.rotation.x=Math.sin(t*5)*0.48;
+  rightLeg.rotation.x=-Math.sin(t*5)*0.48;
+  leftArm.rotation.x=-0.15+Math.sin(t*5+Math.PI)*0.12;
+  rightArm.rotation.x=-0.15+Math.sin(t*5)*0.12;
+  ball.rotation.x=Math.sin(t*5)*0.08;
+
+  // Pluie qui tombe
+  const p=rainGeo.attributes.position.array;
+  for(let i=0;i<rainCount;i++) {
+    p[i*3+1]-=0.24;
+    p[i*3]-=0.012;
+    if(p[i*3+1]<0) {
+      p[i*3+1]=11+Math.random()*2;
+      p[i*3+2]=-Math.random()*38+6;
+    }
+  }
+  rainGeo.attributes.position.needsUpdate=true;
+
+  camera.position.x=Math.sin(t*0.18)*0.12;
+  camera.lookAt(0,1.4,-3);
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// Enregistrement vidéo de 10 secondes
+document.getElementById('record').addEventListener('click',()=>{
+  const button=document.getElementById('record');
+  if(!renderer.domElement.captureStream || !window.MediaRecorder) {
+    button.textContent='Enregistrement non pris en charge ici';
+    return;
+  }
+  const stream=renderer.domElement.captureStream(30);
+  const types=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+  if(!type) { button.textContent='Format vidéo non pris en charge'; return; }
+  const recorder=new MediaRecorder(stream,{mimeType:type});
+  const chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
+  recorder.onstop=()=>{
+    const blob=new Blob(chunks,{type});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download='ruelle-anglaise.webm'; a.click();
+    button.textContent='ENREGISTRER 10 SECONDES';
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+  };
+  recorder.start();
+  button.textContent='ENREGISTREMENT EN COURS…';
+  setTimeout(()=>recorder.stop(),10000);
+});
+</script>
+</body>
+</html>
